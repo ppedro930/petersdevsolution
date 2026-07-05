@@ -866,16 +866,18 @@ def get_combustible_export(fi, ff, lista=None):
 # ══════════════════════════════════════════════════════════════════
 
 MODULOS_PERMISOS = [
-    ("equipos",        "Equipos y Maquinaria"),
-    ("obras",          "Obras"),
-    ("documentos",     "Documentos"),
-    ("inspecciones",   "Inspecciones"),
-    ("incidentes",     "Incidentes"),
-    ("registro",       "Registro Diario"),
-    ("combustible",    "Combustible / Reportes 360"),
-    ("mapa",           "Mapa GPS"),
-    ("exportar",       "Exportar Excel"),
-    ("usuarios",       "Usuarios"),
+    ("equipos",            "Equipos y Maquinaria"),
+    ("obras",              "Obras"),
+    ("documentos",         "Documentos"),
+    ("inspecciones",       "Inspecciones"),
+    ("incidentes",         "Incidentes"),
+    ("registro",           "Registro Diario"),
+    ("combustible",        "Combustible / Reportes 360"),
+    ("mapa",               "Mapa GPS"),
+    ("planta",             "Planta de Asfalto"),
+    ("dashboard_completo", "Dashboard completo (KPIs, Alertas, Telemetría)"),
+    ("exportar",           "Exportar Excel"),
+    ("usuarios",           "Usuarios"),
 ]
 
 ROLES_PERMISOS = ["admin", "supervisor", "operador", "reportes", "cliente"]
@@ -922,13 +924,15 @@ def _defaults_permisos():
             "documentos":  (1,1,1,1), "inspecciones":(1,1,1,0),
             "incidentes":  (1,1,1,0), "registro":    (1,1,1,0),
             "combustible": (1,1,1,0), "mapa":        (0,1,0,0),
+            "planta":      (1,1,1,0), "dashboard_completo": (0,0,0,0),
             "exportar":    (0,1,0,0), "usuarios":    (0,0,0,0),
         },
         "operador": {
             "equipos":     (0,1,0,0), "obras":       (0,1,0,0),
             "documentos":  (0,1,0,0), "inspecciones":(1,1,0,0),
             "incidentes":  (1,1,0,0), "registro":    (1,1,1,0),
-            "combustible": (0,1,0,0), "mapa":        (0,1,0,0),
+            "combustible": (0,0,0,0), "mapa":        (0,1,0,0),
+            "planta":      (1,1,1,0), "dashboard_completo": (0,0,0,0),
             "exportar":    (0,0,0,0), "usuarios":    (0,0,0,0),
         },
         "reportes": {
@@ -936,13 +940,15 @@ def _defaults_permisos():
             "documentos":  (0,1,0,0), "inspecciones":(0,1,0,0),
             "incidentes":  (0,1,0,0), "registro":    (0,1,0,0),
             "combustible": (1,1,1,0), "mapa":        (0,1,0,0),
+            "planta":      (0,0,0,0), "dashboard_completo": (0,0,0,0),
             "exportar":    (0,1,0,0), "usuarios":    (0,0,0,0),
         },
         "cliente": {
             "equipos":     (0,1,0,0), "obras":       (0,1,0,0),
             "documentos":  (0,1,0,0), "inspecciones":(0,1,0,0),
             "incidentes":  (0,0,0,0), "registro":    (0,1,0,0),
-            "combustible": (0,1,0,0), "mapa":        (0,1,0,0),
+            "combustible": (0,0,0,0), "mapa":        (0,1,0,0),
+            "planta":      (0,0,0,0), "dashboard_completo": (0,0,0,0),
             "exportar":    (0,0,0,0), "usuarios":    (0,0,0,0),
         },
     }
@@ -987,10 +993,19 @@ def guardar_permisos_rol(rol, permisos_dict):
               int(acc.get("editar",0)), int(acc.get("eliminar",0))))
 
 def init_permisos_si_vacios():
-    """Pobla permisos por defecto si la tabla está vacía."""
+    """Pobla permisos por defecto si la tabla está vacía o faltan módulos nuevos."""
     _init_tabla_permisos()
     count = query("SELECT COUNT(*) AS n FROM permisos_rol", one=True)
     if count and count["n"] == 0:
+        defaults = _defaults_permisos()
+        for rol, mods in defaults.items():
+            for modulo, (c, r, e, d) in mods.items():
+                execute("""
+                    INSERT IGNORE INTO permisos_rol (rol,modulo,crear,leer,editar,eliminar)
+                    VALUES (%s,%s,%s,%s,%s,%s)
+                """, (rol, modulo, c, r, e, d))
+    else:
+        # Migración: insertar módulos nuevos que no existan aún
         defaults = _defaults_permisos()
         for rol, mods in defaults.items():
             for modulo, (c, r, e, d) in mods.items():
