@@ -129,27 +129,47 @@ select.form-control option{background:var(--s2);}
   <nav>
     <div class="sep">Herramientas esenciales</div>
     <a href="{{ url_for('dashboard') }}" class="{{ 'on' if request.endpoint=='dashboard' }}">◈ Inicio</a>
+    {% if user_perms.get('combustible', {}).get('leer') %}
     <a href="{{ url_for('combustible') }}" class="{{ 'on' if request.endpoint in ('combustible','acarreo') or 'combustible' in (request.endpoint or '') }}">⛽ Reportes 360
       {% if kpis_nav and kpis_nav.alertas_combustible %}<span class="pill">{{ kpis_nav.alertas_combustible }}</span>{% endif %}</a>
+    {% endif %}
+    {% if user_perms.get('documentos', {}).get('leer') %}
     <a href="{{ url_for('documentos') }}" class="{{ 'on' if 'documento' in (request.endpoint or '') }}">▤ Documentos</a>
+    {% endif %}
+    {% if user_perms.get('mapa', {}).get('leer') %}
     <a href="{{ url_for('mapa') }}" class="{{ 'on' if request.endpoint=='mapa' }}">◎ Mapa GPS</a>
+    {% endif %}
+    {% if user_perms.get('planta', {}).get('leer') %}
     <a href="{{ url_for('planta') }}" class="{{ 'on' if 'planta' in (request.endpoint or '') }}">🏗 Planta de Asfalto
       {% if kpis_nav and kpis_nav.alertas_planta %}<span class="pill">{{ kpis_nav.alertas_planta }}</span>{% endif %}</a>
+    {% endif %}
 
     <div class="sep">Administración de recursos</div>
+    {% if user_perms.get('equipos', {}).get('leer') %}
     <a href="{{ url_for('maquinas') }}" class="{{ 'on' if 'maquina' in (request.endpoint or '') }}">⬡ Equipos</a>
+    {% endif %}
+    {% if user_perms.get('obras', {}).get('leer') %}
     <a href="{{ url_for('obras') }}" class="{{ 'on' if 'obra' in (request.endpoint or '') }}">≡ Obras</a>
+    {% endif %}
 
     <div class="sep">Administración de proyectos</div>
+    {% if user_perms.get('inspecciones', {}).get('leer') %}
     <a href="{{ url_for('inspecciones') }}" class="{{ 'on' if 'inspeccion' in (request.endpoint or '') }}">✓ Inspecciones</a>
+    {% endif %}
+    {% if user_perms.get('incidentes', {}).get('leer') %}
     <a href="{{ url_for('incidentes') }}" class="{{ 'on' if 'incidente' in (request.endpoint or '') }}">⚠ Incidentes
       {% if kpis_nav and kpis_nav.incidentes_abiertos %}<span class="pill">{{ kpis_nav.incidentes_abiertos }}</span>{% endif %}</a>
+    {% endif %}
+    {% if user_perms.get('registro', {}).get('leer') %}
     <a href="{{ url_for('registro') }}" class="{{ 'on' if 'registro' in (request.endpoint or '') }}">▦ Registro diario</a>
+    {% endif %}
 
+    {% if user_perms.get('exportar', {}).get('leer') %}
     <div class="sep">Reportes</div>
     <a href="{{ url_for('exportar') }}" class="{{ 'on' if request.endpoint=='exportar' }}">↓ Exportar Excel</a>
+    {% endif %}
 
-    {% if user and user.rol == 'admin' %}
+    {% if user_perms.get('usuarios', {}).get('leer') %}
     <div class="sep">Sistema</div>
     <a href="{{ url_for('usuarios') }}" class="{{ 'on' if 'usuario' in (request.endpoint or '') }}">👤 Usuarios</a>
     <a href="{{ url_for('permisos') }}" class="{{ 'on' if request.endpoint == 'permisos' }}">🔐 Permisos</a>

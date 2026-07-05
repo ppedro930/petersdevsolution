@@ -57,6 +57,15 @@ def get_current_user():
                 "id_obra_asignada": session.get("user_obra_asignada")}
     return None
 
+def tiene_permiso(modulo, accion="leer"):
+    """Verifica si el usuario en sesión tiene permiso para la acción sobre el módulo.
+    Admin siempre tiene permiso. Para otros roles, consulta permisos_rol."""
+    rol = session.get("user_rol", "cliente")
+    if rol == "admin":
+        return True
+    perms = db.get_permisos_rol(rol)
+    return bool(perms.get(modulo, {}).get(accion))
+
 def obra_permitida(oid):
     """True si el usuario en sesión puede administrar la obra `oid`.
     Admin: siempre. Superintendente de Obra / Administrador de Obra: solo
@@ -122,6 +131,9 @@ def dashboard():
 @app.route("/combustible")
 @login_required
 def combustible():
+    if not tiene_permiso("combustible", "leer"):
+        flash("No tienes permisos para acceder a Reportes 360.", "danger")
+        return redirect(url_for("dashboard"))
     fi  = request.args.get("fecha_ini", hace(30))
     ff  = request.args.get("fecha_fin", hoy_str())
     sem = request.args.get("semaforo", "")
@@ -141,6 +153,9 @@ def combustible():
 @login_required
 @rol_minimo("reportes")
 def combustible_nuevo():
+    if not tiene_permiso("combustible", "crear"):
+        flash("No tienes permisos para crear reportes de combustible.", "danger")
+        return redirect(url_for("combustible"))
     user  = get_current_user()
     obras = db.get_obras()
     maquinas = db.get_maquinas()
@@ -192,6 +207,9 @@ def combustible_justificar(rid):
 @app.route("/acarreo")
 @login_required
 def acarreo():
+    if not tiene_permiso("combustible", "leer"):
+        flash("No tienes permisos para acceder a Reportes 360.", "danger")
+        return redirect(url_for("dashboard"))
     obr = request.args.get("obra", "")
     sem = request.args.get("semana", "")
     obra_id = int(obr) if obr else None
@@ -251,11 +269,26 @@ def acarreo_pagado():
 @login_required
 def planta():
     user = get_current_user()
+    # Verificar permiso de lectura del módulo planta
+    user_perms = db.get_permisos_rol(user["rol"]) if user["rol"] != "admin" else {}
+    if user["rol"] != "admin" and not user_perms.get("planta", {}).get("leer"):
+        flash("No tienes permisos para acceder a Planta de Asfalto.", "danger")
+        return redirect(url_for("dashboard"))
     obras = db.get_obras()
-    obr = request.args.get("obra") or (str(user["id_obra_asignada"]) if user.get("id_obra_asignada") else "")
-    if not obr and obras:
-        obr = str(obras[0]["id"])
+    # Roles restringidos a obra solo ven su obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+        obr = str(user["id_obra_asignada"])
+    else:
+        obr = request.args.get("obra") or (str(user["id_obra_asignada"]) if user.get("id_obra_asignada") else "")
+        if not obr and obras:
+            obr = str(obras[0]["id"])
     id_obra = int(obr) if obr else None
+    # Validar que el usuario tenga acceso a la obra seleccionada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        if id_obra and int(id_obra) != int(user["id_obra_asignada"]):
+            flash("Solo puedes acceder a la planta de tu obra asignada.", "danger")
+            return redirect(url_for("planta"))
     cfg = db.get_planta_config(id_obra) if id_obra else None
     stock = db.get_planta_stock_actual(id_obra) if id_obra else None
     alertas = db.get_planta_alertas(id_obra) if id_obra else []
@@ -269,8 +302,16 @@ def planta():
 def planta_config():
     user = get_current_user()
     obras = db.get_obras()
-    obr = request.args.get("obra") or request.form.get("id_obra") or (str(obras[0]["id"]) if obras else "")
+    # Restringir a obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+    obr = request.args.get("obra") or request.form.get("id_obra") or (str(user["id_obra_asignada"]) if user.get("id_obra_asignada") else (str(obras[0]["id"]) if obras else ""))
     id_obra = int(obr)
+    # Validar acceso
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        if int(id_obra) != int(user["id_obra_asignada"]):
+            flash("Solo puedes configurar la planta de tu obra asignada.", "danger")
+            return redirect(url_for("planta"))
     if request.method == "POST":
         f = request.form
         datos = {c: (f.get(c) or None) for c in db.PLANTA_CONFIG_DEFAULTS.keys()}
@@ -286,8 +327,16 @@ def planta_config():
 def planta_produccion_nueva():
     user = get_current_user()
     obras = db.get_obras()
-    obr = request.args.get("obra") or request.form.get("id_obra") or (str(obras[0]["id"]) if obras else "")
+    # Restringir a obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+    obr = request.args.get("obra") or request.form.get("id_obra") or (str(user["id_obra_asignada"]) if user.get("id_obra_asignada") else (str(obras[0]["id"]) if obras else ""))
     id_obra = int(obr)
+    # Validar acceso
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        if int(id_obra) != int(user["id_obra_asignada"]):
+            flash("Solo puedes registrar producción en tu obra asignada.", "danger")
+            return redirect(url_for("planta"))
     if request.method == "POST":
         f = request.form
         campos_num = ["num_camiones","vol_m3","asf_ini","asf_desc","asf_final","alt_ini","alt_desc",
@@ -318,8 +367,16 @@ def planta_produccion_validar(pid):
 def planta_avance_nueva():
     user = get_current_user()
     obras = db.get_obras()
-    obr = request.args.get("obra") or request.form.get("id_obra") or (str(obras[0]["id"]) if obras else "")
+    # Restringir a obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+    obr = request.args.get("obra") or request.form.get("id_obra") or (str(user["id_obra_asignada"]) if user.get("id_obra_asignada") else (str(obras[0]["id"]) if obras else ""))
     id_obra = int(obr)
+    # Validar acceso
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        if int(id_obra) != int(user["id_obra_asignada"]):
+            flash("Solo puedes registrar avance en tu obra asignada.", "danger")
+            return redirect(url_for("planta"))
     if request.method == "POST":
         f = request.form
         datos = {"id_obra": id_obra, "fecha": f["fecha"], "carril": f.get("carril"),
@@ -336,7 +393,12 @@ def planta_avance_nueva():
 def planta_avance():
     user = get_current_user()
     obras = db.get_obras()
-    obr = request.args.get("obra") or (str(obras[0]["id"]) if obras else "")
+    # Restringir a obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+        obr = str(user["id_obra_asignada"])
+    else:
+        obr = request.args.get("obra") or (str(obras[0]["id"]) if obras else "")
     id_obra = int(obr) if obr else None
     avance = db.get_planta_avance(id_obra) if id_obra else []
     return render_template("planta_avance.html", user=user, obras=obras, obr=obr, avance=avance)
@@ -346,7 +408,12 @@ def planta_avance():
 def planta_remisiones():
     user = get_current_user()
     obras = db.get_obras()
-    obr = request.args.get("obra") or (str(obras[0]["id"]) if obras else "")
+    # Restringir a obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+        obr = str(user["id_obra_asignada"])
+    else:
+        obr = request.args.get("obra") or (str(obras[0]["id"]) if obras else "")
     prod = request.args.get("producto") or ""
     id_obra = int(obr) if obr else None
     remisiones = db.get_planta_remisiones(id_obra, prod or None) if id_obra else []
@@ -359,8 +426,16 @@ def planta_remisiones():
 def planta_remision_nueva():
     user = get_current_user()
     obras = db.get_obras()
-    obr = request.args.get("obra") or request.form.get("id_obra") or (str(obras[0]["id"]) if obras else "")
+    # Restringir a obra asignada
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        obras = [o for o in obras if o["id"] == int(user["id_obra_asignada"])]
+    obr = request.args.get("obra") or request.form.get("id_obra") or (str(user["id_obra_asignada"]) if user.get("id_obra_asignada") else (str(obras[0]["id"]) if obras else ""))
     id_obra = int(obr)
+    # Validar acceso
+    if user["rol"] in db.ROLES_RESTRINGIDOS_A_OBRA and user.get("id_obra_asignada"):
+        if int(id_obra) != int(user["id_obra_asignada"]):
+            flash("Solo puedes registrar remisiones en tu obra asignada.", "danger")
+            return redirect(url_for("planta"))
     if request.method == "POST":
         f = request.form
         datos = {"id_obra": id_obra, "producto": f.get("producto","asfalto"),
@@ -380,6 +455,9 @@ def planta_remision_nueva():
 @app.route("/documentos")
 @login_required
 def documentos():
+    if not tiene_permiso("documentos", "leer"):
+        flash("No tienes permisos para acceder a Documentos.", "danger")
+        return redirect(url_for("dashboard"))
     tipo       = request.args.get("tipo", "")
     search     = request.args.get("q", "")
     # Parámetros de navegación
@@ -508,6 +586,9 @@ def eliminar_documento(did):
 @app.route("/maquinas")
 @login_required
 def maquinas():
+    if not tiene_permiso("equipos", "leer"):
+        flash("No tienes permisos para acceder a Equipos.", "danger")
+        return redirect(url_for("dashboard"))
     search = request.args.get("q","")
     clasif = request.args.get("clasificacion","")
     lista  = db.get_maquinas(search or None, clasif or None)
@@ -631,6 +712,9 @@ def maquina_editar(eco):
 @app.route("/mapa")
 @login_required
 def mapa():
+    if not tiene_permiso("mapa", "leer"):
+        flash("No tienes permisos para acceder al Mapa GPS.", "danger")
+        return redirect(url_for("dashboard"))
     user = get_current_user()
     return render_template("mapa.html", user=user)
 
@@ -763,6 +847,9 @@ def obra_desarchivar(oid):
 @app.route("/inspecciones")
 @login_required
 def inspecciones():
+    if not tiene_permiso("inspecciones", "leer"):
+        flash("No tienes permisos para acceder a Inspecciones.", "danger")
+        return redirect(url_for("dashboard"))
     fi  = request.args.get("fecha_ini", hace(30))
     ff  = request.args.get("fecha_fin", hoy_str())
     res = request.args.get("resultado", "")
@@ -775,6 +862,9 @@ def inspecciones():
 @login_required
 @rol_minimo("reportes")
 def inspeccion_nueva():
+    if not tiene_permiso("inspecciones", "crear"):
+        flash("No tienes permisos para crear inspecciones.", "danger")
+        return redirect(url_for("inspecciones"))
     user = get_current_user()
     obras = db.get_obras()
     maquinas = db.get_maquinas()
@@ -797,6 +887,9 @@ def inspeccion_nueva():
 @app.route("/incidentes")
 @login_required
 def incidentes():
+    if not tiene_permiso("incidentes", "leer"):
+        flash("No tienes permisos para acceder a Incidentes.", "danger")
+        return redirect(url_for("dashboard"))
     est = request.args.get("estado", "")
     sev = request.args.get("severidad", "")
     lista = db.get_incidentes(est or None, sev or None)
@@ -807,6 +900,9 @@ def incidentes():
 @login_required
 @rol_minimo("reportes")
 def incidente_nuevo():
+    if not tiene_permiso("incidentes", "crear"):
+        flash("No tienes permisos para crear incidentes.", "danger")
+        return redirect(url_for("incidentes"))
     user = get_current_user()
     obras = db.get_obras()
     maquinas = db.get_maquinas()
@@ -837,6 +933,9 @@ def incidente_estado(iid):
 @app.route("/registro")
 @login_required
 def registro():
+    if not tiene_permiso("registro", "leer"):
+        flash("No tienes permisos para acceder a Registro Diario.", "danger")
+        return redirect(url_for("dashboard"))
     fi = request.args.get("fecha_ini", hace(14))
     ff = request.args.get("fecha_fin", hoy_str())
     lista = db.get_registros(fi, ff)
@@ -847,6 +946,9 @@ def registro():
 @login_required
 @rol_minimo("reportes")
 def registro_nuevo():
+    if not tiene_permiso("registro", "crear"):
+        flash("No tienes permisos para crear registros diarios.", "danger")
+        return redirect(url_for("registro"))
     user = get_current_user()
     obras = db.get_obras()
     if request.method == "POST":
@@ -916,6 +1018,9 @@ from openpyxl.styles import Font, PatternFill, Alignment
 @app.route('/exportar')
 @login_required
 def exportar():
+    if not tiene_permiso("exportar", "leer"):
+        flash("No tienes permisos para exportar datos.", "danger")
+        return redirect(url_for("dashboard"))
     user = get_current_user()
     # Traemos eco + nombre_equipo para mostrar etiqueta pero filtrar por ECO
     equipos = db.query("SELECT eco, serie FROM maquinas ORDER BY serie")
@@ -1251,7 +1356,8 @@ def inject_globals():
         return session.get("user_rol") == "admin"
 
     return {"ROLES_ORDEN": ROLES_ORDEN, "kpis_nav": kpis_nav, "user_perms": user_perms,
-            "puede_editar_obra": puede_editar_obra, "puede_crear_obra": puede_crear_obra}
+            "puede_editar_obra": puede_editar_obra, "puede_crear_obra": puede_crear_obra,
+            "tiene_permiso": tiene_permiso}
 
 # Inicializar tabla de permisos al arrancar
 try:

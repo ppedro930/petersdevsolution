@@ -26,7 +26,8 @@
 {% endblock %}
 
 {% block content %}
-<!-- KPIs -->
+<!-- KPIs — solo visible con permiso dashboard_completo -->
+{% if user_perms.get('dashboard_completo', {}).get('leer') %}
 <div class="row" style="margin-bottom:20px">
   {% set kpi_defs = [
     ('total_flota',         'Total flota',       'Equipos registrados',      '<path d="M3 7h10v8H3z"/><path d="M13 10h4l3 3v2h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>'),
@@ -53,8 +54,9 @@
   </div>
   {% endfor %}
 </div>
+{% endif %}
 
-{% if alertas_planta %}
+{% if user_perms.get('dashboard_completo', {}).get('leer') and alertas_planta %}
 <!-- Alertas de Planta de Asfalto (automático, por obra) -->
 <div class="row" style="margin-bottom:20px">
   <div class="col">
@@ -84,6 +86,7 @@
 </div>
 {% endif %}
 
+{% if user_perms.get('dashboard_completo', {}).get('leer') %}
 <!-- Cargas de combustible: Telemetría vs Obra -->
 <div class="row">
   <div class="col" style="flex:3">
@@ -203,8 +206,10 @@
     </div>
   </div>
 </div>
+{% endif %}
 
-<!-- Incidentes recientes -->
+<!-- Incidentes recientes — visible para todos los usuarios con acceso a incidentes -->
+{% if user_perms.get('incidentes', {}).get('leer') %}
 <div class="card">
   <div class="card-hd"><h3>Incidentes recientes</h3>
     <a href="{{ url_for('incidentes') }}" class="btn btn-secondary btn-sm">Ver todos →</a>
@@ -232,8 +237,23 @@
     </table>
   </div>
 </div>
+{% endif %}
+
+{% if not user_perms.get('dashboard_completo', {}).get('leer') %}
+<!-- Dashboard simplificado para roles sin acceso completo -->
+<div class="card">
+  <div class="card-hd"><h3>Bienvenido, {{ user.nombre }}</h3></div>
+  <div class="card-bd" style="text-align:center;padding:30px;color:var(--mt)">
+    <p style="font-size:14px;margin-bottom:12px">Utiliza el menú lateral para navegar a los módulos que tienes asignados.</p>
+    {% if user.id_obra_asignada %}
+    <p style="font-size:13px">Tu obra asignada es accesible desde <a href="{{ url_for('obras') }}" style="color:var(--ac);font-weight:600">Obras</a>.</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
 
 <script>
+{% if user_perms.get('dashboard_completo', {}).get('leer') %}
 Chart.defaults.global.defaultFontColor = '#7d8590';
 Chart.defaults.global.defaultFontFamily = "'Segoe UI', system-ui, sans-serif";
 Chart.defaults.global.defaultFontSize = 11;
@@ -389,5 +409,6 @@ const socket=io();
 socket.on('actualizacion',()=>cargarEstado());
 cargarEstado(); cargarGraficas(); cargarResumenObra(); cargarCargasSemanal();
 setInterval(cargarEstado,15000); setInterval(cargarGraficas,60000); setInterval(cargarResumenObra,60000); setInterval(cargarCargasSemanal,60000);
+{% endif %}
 </script>
 {% endblock %}
