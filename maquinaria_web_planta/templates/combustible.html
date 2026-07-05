@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Reportes 360 — ESMA{% endblock %}
+{% block page_title %}Reportes 360 · Auditoría de Combustible{% endblock %}
+{% block breadcrumb %}Herramientas esenciales · Cargado vs Telemetría{% endblock %}
+{% block topbar_actions %}
+{% if ROLES_ORDEN.get(user.rol,0) >= ROLES_ORDEN.get('reportes',0) %}
+<a href="{{ url_for('combustible_nuevo') }}" class="btn btn-primary">+ Nuevo reporte</a>
+{% endif %}
+<a href="{{ url_for('exportar_excel', tabla='combustible', fecha_ini=fi, fecha_fin=ff) }}" class="btn btn-secondary">↓ Excel</a>
+{% endblock %}
+{% block content %}
+
+<div class="r360-tabs">
+  <a href="{{ url_for('combustible') }}" class="r360-tab active">⛽ Combustible</a>
+  <a href="{{ url_for('acarreo') }}" class="r360-tab">🚚 Acarreo de materiales</a>
+</div>
+
+{% set tc = kpis.total_cargados|float %}
+{% set tt = kpis.total_telemetria|float %}
+{% set tf = kpis.total_faltantes|float %}
+<!-- KPIs -->
+<div class="row" style="margin-bottom:6px">
+  <div class="col" style="min-width:150px"><div class="card" style="border-left:3px solid var(--ac)"><div class="card-bd" style="padding:14px 16px">
+    <div style="font-size:24px;font-weight:800">{{ kpis.total_reportes or 0 }}</div>
+    <div style="font-size:11px;color:var(--mt);text-transform:uppercase;letter-spacing:.5px;margin-top:3px">Reportes</div>
+  </div></div></div>
+  <div class="col" style="min-width:150px"><div class="card" style="border-left:3px solid var(--mt)"><div class="card-bd" style="padding:14px 16px">
+    <div style="font-size:24px;font-weight:800">{{ "{:,.0f}".format(tc) }} <span style="font-size:13px;color:var(--mt)">L</span></div>
+    <div style="font-size:11px;color:var(--mt);text-transform:uppercase;letter-spacing:.5px;margin-top:3px">Litros cargados</div>
+  </div></div></div>
+  <div class="col" style="min-width:150px"><div class="card" style="border-left:3px solid var(--ac2)"><div class="card-bd" style="padding:14px 16px">
+    <div style="font-size:24px;font-weight:800">{{ "{:,.0f}".format(tt) }} <span style="font-size:13px;color:var(--mt)">L</span></div>
+    <div style="font-size:11px;color:var(--mt);text-transform:uppercase;letter-spacing:.5px;margin-top:3px">Litros telemetría</div>
+  </div></div></div>
+  <div class="col" style="min-width:150px"><div class="card" style="border-left:3px solid {{ '--dg' if tf>0 else '--ok' }}"><div class="card-bd" style="padding:14px 16px">
+    <div style="font-size:24px;font-weight:800;color:var({{ '--dg' if tf>0 else '--ok' }})">{{ "{:,.0f}".format(tf) }} <span style="font-size:13px;color:var(--mt)">L</span></div>
+    <div style="font-size:11px;color:var(--mt);text-transform:uppercase;letter-spacing:.5px;margin-top:3px">Litros faltantes</div>
+  </div></div></div>
+</div>
+
+<!-- Semáforo resumen -->
+<div class="row" style="margin-bottom:16px">
+  {% set sems = [('OK', kpis.n_ok, '--ok'), ('Revisar', kpis.n_revisar, '--wn'), ('Alerta', kpis.n_alerta, '--al'), ('Fraude Probable', kpis.n_fraude, '--dg')] %}
+  {% for label, val, color in sems %}
+  <div class="col" style="min-width:140px"><div class="card" style="margin-bottom:0"><div class="card-bd" style="padding:12px 16px;display:flex;align-items:center;gap:10px">
+    <span class="sem-dot" style="background:var({{color}});width:14px;height:14px"></span>
+    <div><div style="font-size:22px;font-weight:800;color:var({{color}})">{{ val or 0 }}</div>
+    <div style="font-size:10px;color:var(--mt);text-transform:uppercase">{{ label }}</div></div>
+  </div></div></div>
+  {% endfor %}
+</div>
+
+<div class="row">
+  <!-- Tendencia -->
+  <div class="col" style="flex:2;min-width:340px">
+    <div class="card"><div class="card-hd"><h3>Tendencia — Cargado vs Telemetría vs Faltante</h3></div>
+      <div class="card-bd"><canvas id="grafTend" height="120"></canvas></div></div>
+  </div>
+  <!-- Por obra -->
+  <div class="col" style="flex:1;min-width:280px">
+    <div class="card"><div class="card-hd"><h3>Faltantes por obra</h3></div>
+      <div style="overflow-x:auto;max-height:265px;overflow-y:auto">
+      <table class="tbl"><thead><tr><th>Obra</th><th>Rep.</th><th>Faltan</th><th>Crít.</th></tr></thead><tbody>
+      {% for o in por_obra %}
+      <tr>
+        <td style="font-size:11px">{{ o.obra or '—' }}</td>
+        <td>{{ o.reportes }}</td>
+        <td style="font-weight:700;color:var({{ '--dg' if (o.faltantes|float)>0 else '--ok' }})">{{ "%.0f"|format(o.faltantes|float) }}</td>
+        <td>{% if o.criticos %}<span class="badge badge-dg">{{ o.criticos }}</span>{% else %}—{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="4" style="text-align:center;padding:18px;color:var(--mt)">Sin datos</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+  </div>
+</div>
+
+<!-- Filtros -->
+<div class="card">
+  <div class="card-bd">
+    <form method="GET" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div><label style="font-size:11px;color:var(--mt);display:block;margin-bottom:4px">Desde</label>
+        <input class="form-control" type="date" name="fecha_ini" value="{{ fi }}"></div>
+      <div><label style="font-size:11px;color:var(--mt);display:block;margin-bottom:4px">Hasta</label>
+        <input class="form-control" type="date" name="fecha_fin" value="{{ ff }}"></div>
+      <div><label style="font-size:11px;color:var(--mt);display:block;margin-bottom:4px">Semáforo</label>
+        <select class="form-control" name="semaforo">
+          <option value="">Todos</option>
+          {% for s in ['OK','Revisar','Alerta','Fraude Probable'] %}
+          <option value="{{ s }}" {{ 'selected' if sem==s }}>{{ s }}</option>{% endfor %}
+        </select></div>
+      <div><label style="font-size:11px;color:var(--mt);display:block;margin-bottom:4px">Obra</label>
+        <select class="form-control" name="obra">
+          <option value="">Todas</option>
+          {% for o in obras %}<option value="{{ o.id }}" {{ 'selected' if obr==o.id|string }}>{{ o.nombre }}</option>{% endfor %}
+        </select></div>
+      <div><label style="font-size:11px;color:var(--mt);display:block;margin-bottom:4px">ECO</label>
+        <input class="form-control" name="eco" value="{{ eco }}" placeholder="EXC-001" style="width:120px"></div>
+      <button type="submit" class="btn btn-primary">Filtrar</button>
+      <a href="{{ url_for('combustible') }}" class="btn btn-secondary">Limpiar</a>
+    </form>
+  </div>
+</div>
+
+<!-- Tabla auditoría -->
+<div class="card">
+  <div class="card-hd"><h3>{{ reportes|length }} reportes en el periodo</h3></div>
+  <div style="overflow-x:auto">
+    <table class="tbl">
+      <thead><tr>
+        <th>Fecha</th><th>ECO</th><th>Equipo</th><th>Obra</th><th>Operador</th>
+        <th style="text-align:right">Cargado</th><th style="text-align:right">Telemetría</th>
+        <th style="text-align:right">Faltante</th><th style="text-align:right">Desv.</th>
+        <th>Semáforo</th><th>Justif.</th>{% if ROLES_ORDEN.get(user.rol,0) >= ROLES_ORDEN.get('supervisor',0) %}<th></th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for r in reportes %}
+      {% set scol = {'OK':'--ok','Revisar':'--wn','Alerta':'--al','Fraude Probable':'--dg'}[r.semaforo] %}
+      {% set sbadge = {'OK':'badge-ok','Revisar':'badge-wn','Alerta':'badge-al','Fraude Probable':'badge-dg'}[r.semaforo] %}
+      <tr>
+        <td style="font-size:11px;color:var(--mt)">{{ r.fecha }}</td>
+        <td><span class="eco">{{ r.codigo_eco }}</span></td>
+        <td style="font-size:11px">{{ r.nombre_equipo or '—' }}<br><span style="font-size:10px;color:var(--mt)">{{ r.marca or '' }}</span></td>
+        <td style="font-size:11px;color:var(--mt)">{{ r.obra_nombre or '—' }}</td>
+        <td style="font-size:11px">{{ r.operador or '—' }}</td>
+        <td style="text-align:right">{{ "%.1f"|format(r.litros_cargados|float) }}</td>
+        <td style="text-align:right;color:var(--mt)">{{ "%.1f"|format(r.litros_telemetria|float) }}</td>
+        <td style="text-align:right;font-weight:700;color:var({{ scol }})">{{ "%.1f"|format(r.litros_faltantes|float) }}</td>
+        <td style="text-align:right;color:var({{ scol }})">{{ "%.1f"|format(r.desviacion_pct|float) }}%</td>
+        <td><span class="sem-dot" style="background:var({{ scol }})"></span><span class="badge {{ sbadge }}">{{ r.semaforo }}</span></td>
+        <td>{% if r.justificado %}<span class="badge badge-ok">Sí</span>{% else %}<span class="badge badge-mt">No</span>{% endif %}</td>
+        {% if ROLES_ORDEN.get(user.rol,0) >= ROLES_ORDEN.get('supervisor',0) %}
+        <td><button class="btn btn-secondary btn-sm" onclick="abrirJust({{ r.id }}, {{ r.justificado }}, '{{ (r.observaciones or '')|replace("'","\\'")|replace('\n',' ') }}')">Revisar</button></td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="12" style="text-align:center;padding:30px;color:var(--mt)">Sin reportes en el periodo seleccionado</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal justificar -->
+{% if ROLES_ORDEN.get(user.rol,0) >= ROLES_ORDEN.get('supervisor',0) %}
+<div id="modal-just" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:999;align-items:center;justify-content:center">
+  <div style="background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:28px;width:100%;max-width:460px">
+    <h3 style="margin-bottom:18px">Revisión de reporte</h3>
+    <form id="formJust" method="POST">
+      <div class="form-group"><label>Estado</label>
+        <select class="form-control" name="justificado" id="just-val">
+          <option value="0">Pendiente / No justificado</option>
+          <option value="1">Justificado</option>
+        </select></div>
+      <div class="form-group"><label>Observaciones / dictamen</label>
+        <textarea class="form-control" name="observaciones" id="just-obs" rows="4" placeholder="Causa de la desviación, evidencia, acción tomada..."></textarea></div>
+      <div style="display:flex;gap:10px">
+        <button type="submit" class="btn btn-primary">Guardar</button>
+        <button type="button" onclick="document.getElementById('modal-just').style.display='none'" class="btn btn-secondary">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+function abrirJust(id, just, obs){
+  document.getElementById('formJust').action = '/combustible/'+id+'/justificar';
+  document.getElementById('just-val').value = just ? '1' : '0';
+  document.getElementById('just-obs').value = obs || '';
+  document.getElementById('modal-just').style.display='flex';
+}
+</script>
+{% endif %}
+
+<script>
+Chart.defaults.global.defaultFontColor='#7d8590';
+const GRID='rgba(48,54,61,.8)';
+fetch('/api/combustible_tendencia?fecha_ini={{ fi }}&fecha_fin={{ ff }}').then(r=>r.json()).then(d=>{
+  new Chart(document.getElementById('grafTend').getContext('2d'),{
+    type:'line',
+    data:{labels:d.map(x=>x.fecha?x.fecha.slice(5):''),
+      datasets:[
+        {label:'Cargado',data:d.map(x=>parseFloat(x.cargados)||0),borderColor:'#7d8590',backgroundColor:'rgba(125,133,144,.08)',borderWidth:2,pointRadius:2,fill:false},
+        {label:'Telemetría',data:d.map(x=>parseFloat(x.telemetria)||0),borderColor:'#3B3F9E',backgroundColor:'rgba(59,63,158,.12)',borderWidth:2,pointRadius:2,fill:true},
+        {label:'Faltante',data:d.map(x=>parseFloat(x.faltantes)||0),borderColor:'#f85149',backgroundColor:'rgba(248,81,73,.10)',borderWidth:2,pointRadius:2,fill:false}
+      ]},
+    options:{responsive:true,legend:{display:true,position:'bottom',labels:{boxWidth:12,fontSize:11}},
+      scales:{yAxes:[{ticks:{beginAtZero:true,callback:v=>v.toLocaleString()+' L'},gridLines:{color:GRID}}],xAxes:[{gridLines:{display:false}}]}}
+  });
+});
+</script>
+{% endblock %}

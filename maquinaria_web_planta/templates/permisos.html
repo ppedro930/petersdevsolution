@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Permisos por Rol — ESMA{% endblock %}
+{% block page_title %}Permisos por Rol{% endblock %}
+{% block breadcrumb %}Sistema · Control de acceso CRUD{% endblock %}
+{% block content %}
+
+<div style="display:flex;gap:20px;align-items:flex-start">
+
+  <!-- Panel izquierdo: selector de rol -->
+  <div style="width:200px;flex-shrink:0">
+    <div class="card">
+      <div class="card-hd"><h3 style="font-size:13px;margin:0">Roles</h3></div>
+      <div style="padding:8px 0">
+        {% for rol in roles %}
+        <a href="{{ url_for('permisos', rol=rol) }}"
+           style="display:flex;align-items:center;justify-content:space-between;
+                  padding:8px 14px;font-size:13px;text-decoration:none;
+                  {% if rol == rol_sel %}background:var(--ac);color:#fff;{% else %}color:var(--tx);{% endif %}
+                  border-radius:6px;margin:2px 6px">
+          <span>
+            {% if rol == 'admin' %}👑
+            {% elif rol == 'supervisor' %}🔧
+            {% elif rol == 'operador' %}🚜
+            {% elif rol == 'reportes' %}📊
+            {% else %}👤{% endif %}
+            {{ rol|rol_label }}
+          </span>
+          {% if rol == 'admin' %}<span style="font-size:10px;opacity:.7">Todo</span>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-bd" style="font-size:11px;color:var(--mt);line-height:1.6">
+        <strong style="color:var(--tx)">Leyenda</strong><br>
+        ✏️ Crear<br>👁 Leer<br>🔄 Editar<br>🗑 Eliminar<br><br>
+        El rol <strong>Admin</strong> siempre tiene acceso total y no es editable.
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel derecho: tabla de permisos -->
+  <div style="flex:1">
+    <div class="card">
+      <div class="card-hd" style="display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0">
+          Permisos: <span style="color:var(--ac)">{{ rol_sel|rol_label }}</span>
+        </h3>
+        {% if rol_sel != 'admin' %}
+        <button form="form-permisos" type="submit" class="btn btn-primary">Guardar cambios</button>
+        {% endif %}
+      </div>
+
+      {% if rol_sel == 'admin' %}
+      <div class="card-bd" style="text-align:center;padding:30px;color:var(--mt)">
+        👑 El rol <strong>Admin</strong> tiene acceso total a todos los módulos y no puede modificarse.
+      </div>
+      {% else %}
+      <form id="form-permisos" method="POST" action="{{ url_for('permisos') }}">
+        <input type="hidden" name="rol" value="{{ rol_sel }}">
+
+        <div style="overflow-x:auto">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="min-width:180px">Módulo</th>
+                <th style="text-align:center;min-width:70px">✏️ Crear</th>
+                <th style="text-align:center;min-width:70px">👁 Leer</th>
+                <th style="text-align:center;min-width:70px">🔄 Editar</th>
+                <th style="text-align:center;min-width:70px">🗑 Eliminar</th>
+                <th style="text-align:center;min-width:80px">Acceso total</th>
+              </tr>
+            </thead>
+            <tbody>
+            {% for modulo, label in modulos %}
+            {% set mp = perms.get(modulo, {}) %}
+            <tr id="row-{{ modulo }}">
+              <td style="font-weight:600;font-size:13px">{{ label }}</td>
+              {% for accion in acciones %}
+              <td style="text-align:center">
+                <label style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center">
+                  <input type="checkbox"
+                         name="{{ modulo }}_{{ accion }}"
+                         id="chk-{{ modulo }}-{{ accion }}"
+                         {% if mp.get(accion) %}checked{% endif %}
+                         onchange="syncTotal('{{ modulo }}')"
+                         style="width:16px;height:16px;accent-color:var(--ac);cursor:pointer">
+                </label>
+              </td>
+              {% endfor %}
+              <!-- Checkbox "todo" -->
+              <td style="text-align:center">
+                {% set todo = mp.get('crear') and mp.get('leer') and mp.get('editar') and mp.get('eliminar') %}
+                <label style="cursor:pointer;display:inline-flex;align-items:center;justify-content:center">
+                  <input type="checkbox"
+                         id="chk-{{ modulo }}-todo"
+                         {% if todo %}checked{% endif %}
+                         onchange="toggleTodo('{{ modulo }}', this.checked)"
+                         style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer">
+                </label>
+              </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div style="padding:14px 20px;border-top:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center">
+          <div style="display:flex;gap:10px">
+            <button type="button" onclick="toggleTodos(true)" class="btn btn-secondary btn-sm">✅ Activar todo</button>
+            <button type="button" onclick="toggleTodos(false)" class="btn btn-secondary btn-sm">❌ Desactivar todo</button>
+          </div>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+
+    <!-- Resumen comparativo de todos los roles -->
+    <div class="card" style="margin-top:16px">
+      <div class="card-hd"><h3 style="margin:0;font-size:13px">Resumen comparativo de roles</h3></div>
+      <div style="overflow-x:auto">
+        <table class="tbl" style="font-size:11px">
+          <thead>
+            <tr>
+              <th>Módulo</th>
+              {% for rol in roles %}
+              <th style="text-align:center" colspan="4">{{ rol|rol_label }}</th>
+              {% endfor %}
+            </tr>
+            <tr>
+              <th></th>
+              {% for rol in roles %}
+              <th style="text-align:center;font-size:10px;color:var(--mt)">C</th>
+              <th style="text-align:center;font-size:10px;color:var(--mt)">L</th>
+              <th style="text-align:center;font-size:10px;color:var(--mt)">E</th>
+              <th style="text-align:center;font-size:10px;color:var(--mt)">D</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+          {% for modulo, label in modulos %}
+          <tr>
+            <td style="font-weight:600">{{ label }}</td>
+            {% for rol in roles %}
+            {% set rp = todos.get(rol, {}).get(modulo, {}) %}
+            {% if rol == 'admin' %}
+              <td style="text-align:center;color:#22c55e">✓</td>
+              <td style="text-align:center;color:#22c55e">✓</td>
+              <td style="text-align:center;color:#22c55e">✓</td>
+              <td style="text-align:center;color:#22c55e">✓</td>
+            {% else %}
+              <td style="text-align:center">{% if rp.get('crear') %}<span style="color:#22c55e">✓</span>{% else %}<span style="color:var(--bd)">—</span>{% endif %}</td>
+              <td style="text-align:center">{% if rp.get('leer') %}<span style="color:#22c55e">✓</span>{% else %}<span style="color:var(--bd)">—</span>{% endif %}</td>
+              <td style="text-align:center">{% if rp.get('editar') %}<span style="color:#22c55e">✓</span>{% else %}<span style="color:var(--bd)">—</span>{% endif %}</td>
+              <td style="text-align:center">{% if rp.get('eliminar') %}<span style="color:#22c55e">✓</span>{% else %}<span style="color:var(--bd)">—</span>{% endif %}</td>
+            {% endif %}
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="padding:8px 16px;font-size:10px;color:var(--mt)">C = Crear · L = Leer · E = Editar · D = Eliminar</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function syncTotal(modulo) {
+  const acciones = ['crear','leer','editar','eliminar'];
+  const todo = acciones.every(a => document.getElementById(`chk-${modulo}-${a}`)?.checked);
+  const chkTodo = document.getElementById(`chk-${modulo}-todo`);
+  if (chkTodo) chkTodo.checked = todo;
+}
+
+function toggleTodo(modulo, checked) {
+  ['crear','leer','editar','eliminar'].forEach(a => {
+    const chk = document.getElementById(`chk-${modulo}-${a}`);
+    if (chk) chk.checked = checked;
+  });
+}
+
+function toggleTodos(checked) {
+  document.querySelectorAll('input[type=checkbox]').forEach(chk => {
+    chk.checked = checked;
+  });
+}
+</script>
+{% endblock %}

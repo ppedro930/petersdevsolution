@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+{% block title %}Inicio — ESMA{% endblock %}
+{% block page_title %}Inicio · Dashboard de Telemetría{% endblock %}
+{% block breadcrumb %}Herramientas esenciales · Tiempo real{% endblock %}
+{% block topbar_actions %}
+<span class="badge badge-ok"><span class="dot-live" style="margin-right:4px"></span>En vivo</span>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+.kpi-card{background:linear-gradient(135deg,var(--brand) 0%,#1c1e5e 100%);border-radius:14px;
+  padding:16px 18px;position:relative;overflow:hidden;box-shadow:0 8px 20px -6px rgba(30,33,110,.35);
+  min-height:118px;}
+.kpi-card::after{content:'';position:absolute;right:-24px;top:-24px;width:100px;height:100px;
+  background:rgba(255,255,255,.06);border-radius:50%;}
+.kpi-card::before{content:'';position:absolute;left:-30px;bottom:-40px;width:90px;height:90px;
+  background:rgba(255,255,255,.04);border-radius:50%;}
+.kpi-icon{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.14);
+  display:flex;align-items:center;justify-content:center;margin-bottom:12px;position:relative;z-index:1;}
+.kpi-icon svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.kpi-value{font-size:26px;font-weight:800;color:#fff;line-height:1;position:relative;z-index:1;}
+.kpi-label{font-size:11px;color:#e3e4f7;text-transform:uppercase;letter-spacing:.6px;
+  margin-top:9px;font-weight:700;position:relative;z-index:1;}
+.kpi-sub{font-size:11px;color:#a6a9db;margin-top:3px;position:relative;z-index:1;}
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- KPIs -->
+<div class="row" style="margin-bottom:20px">
+  {% set kpi_defs = [
+    ('total_flota',         'Total flota',       'Equipos registrados',      '<path d="M3 7h10v8H3z"/><path d="M13 10h4l3 3v2h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>'),
+    ('con_telemetria',      'Con telemetría',    'Equipos con sensor',       '<path d="M12 20v-5"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5.5 13.2a9 9 0 0 1 13 0"/><circle cx="12" cy="20.2" r="1" fill="#fff" stroke="none"/>'),
+    ('activos_hoy',         'Activos hoy',       'Con actividad registrada', '<path d="M13 3 4 14h6l-1 7 9-11h-6z"/>'),
+    ('obras_activas',       'Obras activas',     'Proyectos en curso',       '<path d="M4 21V10l8-6 8 6v11"/><path d="M9 21v-7h6v7"/>'),
+    ('litros_hoy',          'Litros hoy',        'Consumo del día',          '<path d="M12 3c3.2 4 6 7.2 6 10.2A6 6 0 1 1 6 13.2C6 10.2 8.8 7 12 3z"/>'),
+    ('alertas_combustible', 'Alertas 360',       'Combustible en alerta',    '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10.5v4"/><circle cx="12" cy="17" r="0.9" fill="#fff" stroke="none"/>'),
+    ('incidentes_abiertos', 'Incidentes',        'Sin cerrar',               '<path d="M6 3v18"/><path d="M6 4.5h12l-3 4 3 4H6"/>'),
+  ] %}
+  {% for key, label, sub, icon in kpi_defs %}
+  <div class="col" style="min-width:135px">
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg viewBox="0 0 24 24">{{ icon|safe }}</svg></div>
+      <div class="kpi-value" id="kpi-{{key}}">
+        {%- set val = kpis[key] if kpis and kpis[key] is not none else 0 -%}
+        {%- if key == 'litros_hoy' -%}{{ val|float|round|int }}
+        {%- else -%}{{ val }}
+        {%- endif -%}
+      </div>
+      <div class="kpi-label">{{ label }}</div>
+      <div class="kpi-sub">{{ sub }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if alertas_planta %}
+<!-- Alertas de Planta de Asfalto (automático, por obra) -->
+<div class="row" style="margin-bottom:20px">
+  <div class="col">
+    <div class="card">
+      <div class="card-hd"><h3>🏗 Alertas — Planta de Asfalto</h3>
+        <a href="{{ url_for('planta') }}" style="font-size:11px" class="btn btn-secondary">Ver módulo completo</a></div>
+      <div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>Obra</th><th>Indicador</th><th>Estado / Valor</th><th>Acción requerida</th></tr></thead>
+          <tbody>
+            {% for a in alertas_planta %}
+            <tr>
+              <td style="font-size:11px">{{ a.obra }}</td>
+              <td style="font-size:11px">{{ a.indicador }}</td>
+              <td style="font-size:11px">
+                <span class="sem-dot" style="background:var({{ '--dg' if a.nivel=='danger' else '--wn' }})"></span>
+                {{ a.valor }}
+              </td>
+              <td style="font-size:11px;color:var(--mt)">{{ a.accion }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Cargas de combustible: Telemetría vs Obra -->
+<div class="row">
+  <div class="col" style="flex:3">
+    <div class="card">
+      <div class="card-hd"><h3>Cargas de combustible — Telemetría vs Obra</h3></div>
+      <div style="overflow-x:auto">
+        <table class="tbl" id="tbl-cargas-obra">
+          <thead><tr>
+            <th>Obra</th>
+            <th style="background:var(--ac2);color:#fff;text-align:center">Reporte<br>Telemetría</th>
+            <th style="background:var(--ok);color:#fff;text-align:center">Reporte<br>Obra</th>
+            <th style="background:var(--bd);color:var(--tx);text-align:center">Diferencia</th>
+            <th style="background:var(--ac);color:#fff;text-align:center">Equipos</th>
+          </tr></thead>
+          <tbody id="tbody-cargas-obra">
+            <tr><td colspan="5" style="text-align:center;padding:20px;color:var(--mt)">Cargando...</td></tr>
+          </tbody>
+          <tfoot>
+            <tr style="font-weight:700;background:var(--s2)">
+              <td>TOTAL LTS :</td>
+              <td style="text-align:center" id="tot-cargas-tele">—</td>
+              <td style="text-align:center" id="tot-obra">—</td>
+              <td style="text-align:center" id="tot-dif-carga">—</td>
+              <td style="text-align:center" id="tot-equipos">—</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col" style="flex:3">
+    <div class="card">
+      <div class="card-hd"><h3>Cargas de combustible — Telemetría vs Reporte (semanal)</h3></div>
+      <div class="card-bd"><canvas id="grafCargasObra" height="140"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Consumo de combustible telemetría por obra -->
+<div class="row">
+  <div class="col" style="flex:3">
+    <div class="card">
+      <div class="card-hd"><h3>Consumo de combustible telemetría por obra</h3></div>
+      <div style="overflow-x:auto">
+        <table class="tbl" id="tbl-consumo-obra">
+          <thead><tr>
+            <th>Obra</th>
+            <th style="background:var(--wn);color:#fff;text-align:center">Consumo<br>Telemetría</th>
+            <th style="background:var(--ac2);color:#fff;text-align:center">Cargas<br>Telemetría</th>
+            <th style="background:var(--bd);color:var(--tx);text-align:center">Diferencia</th>
+          </tr></thead>
+          <tbody id="tbody-consumo-obra">
+            <tr><td colspan="4" style="text-align:center;padding:20px;color:var(--mt)">Cargando...</td></tr>
+          </tbody>
+          <tfoot>
+            <tr style="font-weight:700;background:var(--s2)">
+              <td>TOTAL CONSUMO :</td>
+              <td style="text-align:center" id="tot-consumo">—</td>
+              <td style="text-align:center" id="tot-cargas-tele-2">—</td>
+              <td style="text-align:center" id="tot-dif-consumo">—</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col" style="flex:3">
+    <div class="card">
+      <div class="card-hd"><h3>Consumo Telemetría — por obra</h3></div>
+      <div class="card-bd"><canvas id="grafConsumoObra" height="140"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <!-- Gráfica consumo -->
+  <div class="col" style="flex:2">
+    <div class="card">
+      <div class="card-hd"><h3>Consumo combustible — últimos 7 días</h3><span id="lbl-consumo" style="font-size:11px;color:var(--mt)"></span></div>
+      <div class="card-bd"><canvas id="grafConsumo" height="130"></canvas></div>
+    </div>
+  </div>
+  <!-- Gráfica horas -->
+  <div class="col" style="flex:2">
+    <div class="card">
+      <div class="card-hd"><h3>Horas motor — últimos 7 días</h3><span id="lbl-horas" style="font-size:11px;color:var(--mt)"></span></div>
+      <div class="card-bd"><canvas id="grafHoras" height="130"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <!-- Tabla estado equipos -->
+  <div class="col" style="flex:3">
+    <div class="card">
+      <div class="card-hd"><h3>Estado actual de equipos</h3>
+        <a href="{{ url_for('maquinas') }}" class="btn btn-secondary btn-sm">Ver todos →</a>
+      </div>
+      <div style="overflow-x:auto;max-height:320px;overflow-y:auto;">
+        <table class="tbl">
+          <thead><tr>
+            <th>ECO</th><th>Equipo</th><th>Combustible</th>
+            <th>Horómetro</th><th>Última actualización</th>
+          </tr></thead>
+          <tbody id="tbody-estado">
+            <tr><td colspan="5" style="text-align:center;padding:20px;color:var(--mt)">Cargando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <!-- Top consumo -->
+  <div class="col" style="flex:2">
+    <div class="card">
+      <div class="card-hd"><h3>Top consumo — 7 días</h3></div>
+      <div class="card-bd" style="padding:8px"><canvas id="grafTop" height="250"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Incidentes recientes -->
+<div class="card">
+  <div class="card-hd"><h3>Incidentes recientes</h3>
+    <a href="{{ url_for('incidentes') }}" class="btn btn-secondary btn-sm">Ver todos →</a>
+  </div>
+  <div style="overflow-x:auto">
+    <table class="tbl">
+      <thead><tr><th>Folio</th><th>Fecha</th><th>ECO</th><th>Tipo</th><th>Descripción</th><th>Severidad</th><th>Estado</th></tr></thead>
+      <tbody>
+      {% for i in incidentes %}
+      {% set sb = {'bajo':'badge-ok','medio':'badge-wn','alto':'badge-al','critico':'badge-dg'}.get(i.severidad,'badge-mt') %}
+      {% set eb = {'abierto':'badge-dg','en_proceso':'badge-wn','cerrado':'badge-ok'}.get(i.estado,'badge-mt') %}
+      <tr>
+        <td><span class="eco">{{ i.folio }}</span></td>
+        <td style="font-size:11px;color:var(--mt)">{{ i.fecha }}</td>
+        <td>{% if i.codigo_eco %}<span class="eco">{{ i.codigo_eco }}</span>{% else %}—{% endif %}</td>
+        <td style="font-size:11px">{{ i.tipo }}</td>
+        <td style="font-size:11px;color:var(--mt);max-width:320px">{{ i.descripcion or '—' }}</td>
+        <td><span class="badge {{ sb }}">{{ i.severidad }}</span></td>
+        <td><span class="badge {{ eb }}">{{ i.estado|replace('_',' ') }}</span></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--mt)">Sin incidentes registrados</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+Chart.defaults.global.defaultFontColor = '#7d8590';
+Chart.defaults.global.defaultFontFamily = "'Segoe UI', system-ui, sans-serif";
+Chart.defaults.global.defaultFontSize = 11;
+const C1='#3B3F9E',C2='#2980b9',C3='#e67e22',GRID='rgba(48,54,61,.8)';
+const PAL=[C1,C2,C3,'#8e44ad','#e74c3c','#16a085','#d35400','#27ae60','#7f8c8d','#2ecc71'];
+
+const grafC = new Chart(document.getElementById('grafConsumo').getContext('2d'),{
+  type:'bar',data:{labels:[],datasets:[{label:'Litros',data:[],backgroundColor:C1+'99',borderColor:C1,borderWidth:1}]},
+  options:{responsive:true,legend:{display:false},
+    tooltips:{callbacks:{label:i=>' '+parseFloat(i.yLabel).toLocaleString()+' L'}},
+    scales:{yAxes:[{ticks:{beginAtZero:true,callback:v=>v.toLocaleString()+' L'},gridLines:{color:GRID}}],xAxes:[{gridLines:{display:false}}]}}
+});
+const grafH = new Chart(document.getElementById('grafHoras').getContext('2d'),{
+  type:'line',data:{labels:[],datasets:[{label:'Horas',data:[],borderColor:C2,backgroundColor:C2+'22',borderWidth:2,pointRadius:3,fill:true}]},
+  options:{responsive:true,legend:{display:false},
+    tooltips:{callbacks:{label:i=>' '+parseFloat(i.yLabel).toFixed(1)+' hrs'}},
+    scales:{yAxes:[{ticks:{beginAtZero:true,callback:v=>v+' h'},gridLines:{color:GRID}}],xAxes:[{gridLines:{display:false}}]}}
+});
+const grafT = new Chart(document.getElementById('grafTop').getContext('2d'),{
+  type:'horizontalBar',data:{labels:[],datasets:[{label:'Lts',data:[],backgroundColor:PAL,borderWidth:0}]},
+  options:{responsive:true,legend:{display:false},
+    tooltips:{callbacks:{label:i=>' '+parseFloat(i.xLabel).toLocaleString()+' L'}},
+    scales:{xAxes:[{ticks:{beginAtZero:true,callback:v=>v.toLocaleString()+'L',fontSize:10},gridLines:{color:GRID}}],yAxes:[{gridLines:{display:false}}]}}
+});
+
+const grafCargasObra = new Chart(document.getElementById('grafCargasObra').getContext('2d'),{
+  type:'bar',
+  data:{labels:[],datasets:[
+    {label:'Telemetría (detectada)',data:[],backgroundColor:'#2980b9',borderColor:'#2980b9',borderWidth:1},
+    {label:'Reporte (manual)',data:[],backgroundColor:'#3fb950',borderColor:'#3fb950',borderWidth:1}
+  ]},
+  options:{responsive:true,legend:{display:true,position:'bottom'},
+    tooltips:{callbacks:{label:i=>' '+(i.datasetIndex===0?'Telemetría: ':'Reporte: ')+parseFloat(i.yLabel).toLocaleString()+' L'}},
+    scales:{yAxes:[{ticks:{beginAtZero:true,callback:v=>v.toLocaleString()+' L'},gridLines:{color:GRID}}],
+             xAxes:[{gridLines:{display:false},ticks:{fontSize:10}}]}}
+});
+
+const grafConsumoObra = new Chart(document.getElementById('grafConsumoObra').getContext('2d'),{
+  type:'bar',
+  data:{labels:[],datasets:[{label:'Consumo Telemetría',data:[],backgroundColor:'#e67e22',borderColor:'#e67e22',borderWidth:1}]},
+  options:{responsive:true,legend:{display:false},
+    tooltips:{callbacks:{label:i=>' '+parseFloat(i.yLabel).toLocaleString()+' L'}},
+    scales:{yAxes:[{ticks:{beginAtZero:true,callback:v=>v.toLocaleString()+' L'},gridLines:{color:GRID}}],
+             xAxes:[{gridLines:{display:false},ticks:{fontSize:10}}]}}
+});
+
+function fuelClass(p){return p>50?'fuel-hi':p>25?'fuel-md':'fuel-lo';}
+
+function cargarEstado(){
+  fetch('/api/estado').then(r=>r.json()).then(data=>{
+    const tb=document.getElementById('tbody-estado');
+    if(!data.length){tb.innerHTML='<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--mt)">Sin datos — esperando telemetría</td></tr>';return;}
+    tb.innerHTML=data.map(eq=>{
+      const n=parseFloat(eq.nivel_combustible)||0;
+      const fc=fuelClass(n);
+      const ts=eq.fecha_ultima_actualizacion?new Date(eq.fecha_ultima_actualizacion).toLocaleString('es-MX',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}):'—';
+      return `<tr>
+        <td><span class="eco">${eq.codigo_eco}</span></td>
+        <td><span style="font-size:12px">${eq.nombre_equipo||'—'}</span><br>
+            <span style="font-size:10px;color:var(--mt)">${eq.marca||''}</span></td>
+        <td><span class="fuel-bar"><span class="fuel-fill ${fc}" style="width:${Math.min(n,100)}%"></span></span>${n.toFixed(1)}%</td>
+        <td style="font-size:12px">${eq.horas_totales_horometro?parseFloat(eq.horas_totales_horometro).toLocaleString()+' h':'—'}</td>
+        <td style="font-size:11px;color:var(--mt)">${ts}</td>
+      </tr>`;
+    }).join('');
+  });
+}
+
+function cargarGraficas(){
+  fetch('/api/consumo_semana').then(r=>r.json()).then(d=>{
+    grafC.data.labels=d.map(x=>x.fecha?x.fecha.slice(5):'');
+    grafC.data.datasets[0].data=d.map(x=>parseFloat(x.litros_consumidos)||0);
+    grafC.update();
+    const t=d.reduce((s,x)=>s+(parseFloat(x.litros_consumidos)||0),0);
+    document.getElementById('lbl-consumo').textContent=t.toLocaleString()+' L total';
+  });
+  fetch('/api/horas_semana').then(r=>r.json()).then(d=>{
+    grafH.data.labels=d.map(x=>x.fecha?x.fecha.slice(5):'');
+    grafH.data.datasets[0].data=d.map(x=>parseFloat(x.horas_trabajadas)||0);
+    grafH.update();
+    const t=d.reduce((s,x)=>s+(parseFloat(x.horas_trabajadas)||0),0);
+    document.getElementById('lbl-horas').textContent=t.toFixed(1)+' hrs total';
+  });
+  fetch('/api/top_consumo').then(r=>r.json()).then(d=>{
+    grafT.data.labels=d.map(x=>x.codigo_eco);
+    grafT.data.datasets[0].data=d.map(x=>parseFloat(x.total_litros)||0);
+    grafT.update();
+  });
+}
+
+function fmtL(n){ return (n||0).toLocaleString(undefined,{maximumFractionDigits:0}); }
+function celdaDif(v){
+  const neg = v < 0;
+  return `<td style="text-align:center${neg?';color:var(--dg);font-weight:700':''}">${fmtL(v)}</td>`;
+}
+
+function cargarResumenObra(){
+  fetch('/api/resumen_combustible_obra').then(r=>r.json()).then(data=>{
+    const tbCargas = document.getElementById('tbody-cargas-obra');
+    const tbConsumo = document.getElementById('tbody-consumo-obra');
+
+    if(!data.length){
+      tbCargas.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--mt)">Sin datos en el rango</td></tr>';
+      tbConsumo.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--mt)">Sin datos en el rango</td></tr>';
+      return;
+    }
+
+    tbCargas.innerHTML = data.map(o=>`<tr>
+      <td>${o.obra}</td>
+      <td style="text-align:center">${fmtL(o.reporte_telemetria)}</td>
+      <td style="text-align:center">${fmtL(o.reporte_obra)}</td>
+      ${celdaDif(o.diferencia_carga)}
+      <td style="text-align:center">${o.equipos}</td>
+    </tr>`).join('');
+
+    tbConsumo.innerHTML = data.map(o=>`<tr>
+      <td>${o.obra}</td>
+      <td style="text-align:center">${fmtL(o.consumo_telemetria)}</td>
+      <td style="text-align:center">${fmtL(o.cargas_telemetria)}</td>
+      ${celdaDif(o.diferencia_consumo)}
+    </tr>`).join('');
+
+    const totTele    = data.reduce((s,o)=>s+(parseFloat(o.reporte_telemetria)||0),0);
+    const totObra    = data.reduce((s,o)=>s+(parseFloat(o.reporte_obra)||0),0);
+    const totEquipos = data.reduce((s,o)=>s+(parseInt(o.equipos)||0),0);
+    const totConsumo = data.reduce((s,o)=>s+(parseFloat(o.consumo_telemetria)||0),0);
+
+    document.getElementById('tot-cargas-tele').textContent   = fmtL(totTele);
+    document.getElementById('tot-obra').textContent          = fmtL(totObra);
+    document.getElementById('tot-dif-carga').textContent     = fmtL(totTele - totObra);
+    document.getElementById('tot-equipos').textContent       = totEquipos;
+    document.getElementById('tot-consumo').textContent       = fmtL(totConsumo);
+    document.getElementById('tot-cargas-tele-2').textContent = fmtL(totTele);
+    document.getElementById('tot-dif-consumo').textContent   = fmtL(totTele - totConsumo);
+
+    grafConsumoObra.data.labels = data.map(o=>o.obra);
+    grafConsumoObra.data.datasets[0].data = data.map(o=>parseFloat(o.consumo_telemetria)||0);
+    grafConsumoObra.update();
+  });
+}
+
+function cargarCargasSemanal(){
+  fetch('/api/cargas_semanal?semanas=8').then(r=>r.json()).then(data=>{
+    if(!data.length) return;
+    grafCargasObra.data.labels = data.map(s=>s.semana_label);
+    grafCargasObra.data.datasets[0].data = data.map(s=>parseFloat(s.litros_telemetria)||0);
+    grafCargasObra.data.datasets[1].data = data.map(s=>parseFloat(s.litros_reporte)||0);
+    grafCargasObra.update();
+  });
+}
+
+const socket=io();
+socket.on('actualizacion',()=>cargarEstado());
+cargarEstado(); cargarGraficas(); cargarResumenObra(); cargarCargasSemanal();
+setInterval(cargarEstado,15000); setInterval(cargarGraficas,60000); setInterval(cargarResumenObra,60000); setInterval(cargarCargasSemanal,60000);
+</script>
+{% endblock %}

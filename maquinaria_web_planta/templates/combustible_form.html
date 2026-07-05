@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Nuevo reporte 360 — ESMA{% endblock %}
+{% block page_title %}Nuevo reporte de combustible{% endblock %}
+{% block breadcrumb %}<a href="{{ url_for('combustible') }}">Reportes 360</a> · Nuevo{% endblock %}
+{% block content %}
+<div class="card" style="max-width:680px">
+  <div class="card-hd"><h3>Captura cargado vs telemetría</h3></div>
+  <div class="card-bd">
+    <div class="alert" style="background:rgba(59,63,158,.08);border:1px solid rgba(59,63,158,.25);color:var(--tx);font-size:12px">
+      El sistema compara los <b>litros cargados</b> (ticket / reporte manual del operador) contra los <b>litros de telemetría</b>
+      (consumo medido). El semáforo se calcula automáticamente: <b>OK</b> ≤5% · <b>Revisar</b> ≤12% · <b>Alerta</b> ≤20% · <b>Fraude Probable</b> &gt;20%.
+    </div>
+    <form method="POST">
+      <div class="row">
+        <div class="col"><div class="form-group"><label>Código ECO *</label>
+          <input class="form-control" name="eco" id="eco" list="ecos" value="{{ pre_eco }}" required placeholder="EXC-001" oninput="sugerir()">
+          <datalist id="ecos">{% for m in maquinas %}<option value="{{ m.eco }}">{{ m.nombre_equipo }}</option>{% endfor %}</datalist>
+        </div></div>
+        <div class="col"><div class="form-group"><label>Fecha *</label>
+          <input class="form-control" type="date" name="fecha" id="fecha" value="{{ pre_fecha }}" required onchange="sugerir()"></div></div>
+      </div>
+      <div class="row">
+        <div class="col"><div class="form-group"><label>Litros cargados (manual/ticket) *</label>
+          <input class="form-control" type="number" step="0.01" name="litros_cargados" id="lc" required placeholder="120.00" oninput="calc()"></div></div>
+        <div class="col"><div class="form-group"><label>Litros telemetría
+            <span style="font-weight:400;text-transform:none" id="tel-hint"></span></label>
+          <input class="form-control" type="number" step="0.01" name="litros_telemetria" id="lt" placeholder="(automático si se deja vacío)" oninput="calc()"></div></div>
+      </div>
+      <!-- Vista previa semáforo -->
+      <div id="preview" style="display:none;padding:12px 14px;border-radius:8px;margin-bottom:14px;font-size:13px">
+        Faltante estimado: <b id="pv-falt">0</b> L · Desviación: <b id="pv-desv">0</b>% · <span id="pv-sem"></span>
+      </div>
+      <div class="row">
+        <div class="col"><div class="form-group"><label>Operador</label>
+          <input class="form-control" name="operador" placeholder="Nombre del operador"></div></div>
+        <div class="col"><div class="form-group"><label>Horas máquina</label>
+          <input class="form-control" type="number" step="0.01" name="horas_maquina" placeholder="8.0"></div></div>
+      </div>
+      <div class="form-group"><label>Observaciones</label>
+        <textarea class="form-control" name="observaciones" rows="2" placeholder="Notas, evidencia, ticket #..."></textarea></div>
+      <div style="display:flex;gap:10px">
+        <button type="submit" class="btn btn-primary">Registrar reporte</button>
+        <a href="{{ url_for('combustible') }}" class="btn btn-secondary">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+{% if sugerido and sugerido.litros_consumidos is defined %}
+document.getElementById('lt').value = {{ sugerido.litros_consumidos|float }};
+document.getElementById('tel-hint').textContent = '· sugerido por telemetría';
+{% endif %}
+function sugerir(){
+  const eco=document.getElementById('eco').value.toUpperCase();
+  const fecha=document.getElementById('fecha').value;
+  if(!eco||!fecha) return;
+  fetch('/api/combustible_tendencia?fecha_ini='+fecha+'&fecha_fin='+fecha); // warmup noop
+}
+function calc(){
+  const lc=parseFloat(document.getElementById('lc').value)||0;
+  const lt=parseFloat(document.getElementById('lt').value)||0;
+  if(lc<=0 && lt<=0){document.getElementById('preview').style.display='none';return;}
+  const falt=lc-lt; const base=lc>0?lc:lt; const desv=base>0?(falt/base*100):0;
+  const a=Math.abs(desv);
+  let sem,col;
+  if(a<=5){sem='OK';col='#3fb950';}
+  else if(a<=12){sem='Revisar';col='#d29922';}
+  else if(a<=20){sem='Alerta';col='#e8843a';}
+  else{sem='Fraude Probable';col='#f85149';}
+  const p=document.getElementById('preview');
+  p.style.display='block'; p.style.background=col+'1a'; p.style.border='1px solid '+col+'55';
+  document.getElementById('pv-falt').textContent=falt.toFixed(1);
+  document.getElementById('pv-desv').textContent=desv.toFixed(1);
+  document.getElementById('pv-sem').innerHTML='<b style="color:'+col+'">'+sem+'</b>';
+}
+</script>
+{% endblock %}

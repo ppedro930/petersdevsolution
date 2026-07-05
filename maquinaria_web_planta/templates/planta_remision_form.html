@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Nueva remisión — ESMA{% endblock %}
+{% block page_title %}Planta de Asfalto · Nueva remisión{% endblock %}
+{% block breadcrumb %}El neto de recibo y la diferencia se calculan solos{% endblock %}
+{% block content %}
+<div class="card"><div class="card-bd">
+  <form method="POST">
+    <input type="hidden" name="id_obra" value="{{ obr }}">
+    <div class="row">
+      <div class="col form-group" style="min-width:130px"><label>Producto</label>
+        <select class="form-control" name="producto">
+          <option value="asfalto">Asfalto</option><option value="emulsion">Emulsión</option></select></div>
+      <div class="col form-group" style="min-width:150px"><label>Proveedor</label>
+        <input class="form-control" name="proveedor" value="ERGON"></div>
+      <div class="col form-group" style="min-width:140px"><label>Fecha llegada</label>
+        <input class="form-control" type="date" name="fecha_llegada" value="{{ hoy }}"></div>
+      <div class="col form-group" style="min-width:140px"><label>Fecha salida</label>
+        <input class="form-control" type="date" name="fecha_salida"></div>
+    </div>
+    <div class="row">
+      <div class="col form-group" style="min-width:140px"><label>No. Remisión / Factura</label>
+        <input class="form-control" name="remision"></div>
+      <div class="col form-group" style="min-width:140px"><label>Certificado de calidad</label>
+        <input class="form-control" name="certificado"></div>
+      <div class="col form-group" style="min-width:130px"><label>Placas tracto</label>
+        <input class="form-control" name="placas_tracto"></div>
+      <div class="col form-group" style="min-width:130px"><label>Placas tanque</label>
+        <input class="form-control" name="placas_tanque"></div>
+    </div>
+    <div class="row">
+      <div class="col form-group"><label>Peso neto de envío (tn)</label>
+        <input class="form-control" type="number" step="0.01" name="peso_neto_envio" required></div>
+      <div class="col form-group"><label>Peso bruto al recibo (tn)</label>
+        <input class="form-control" type="number" step="0.01" name="peso_bruto_recibo" required></div>
+      <div class="col form-group"><label>Tara al recibo (tn)</label>
+        <input class="form-control" type="number" step="0.01" name="tara_recibo" required></div>
+    </div>
+    <button class="btn btn-primary" type="submit">Guardar remisión</button>
+    <a href="{{ url_for('planta_remisiones', obra=obr) }}" class="btn btn-secondary">Cancelar</a>
+  </form>
+</div></div>
+{% endblock %}

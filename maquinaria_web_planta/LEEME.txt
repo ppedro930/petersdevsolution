@@ -1,0 +1,104 @@
+============================================================
+  GRUPO ESMA — PLATAFORMA DE TELEMETRIA (estilo Procore)
+  Guia de instalacion y ejecucion en localhost
+============================================================
+
+REQUISITOS
+----------
+- XAMPP con MySQL/MariaDB corriendo (puerto 3306, usuario root sin contraseña)
+- Python 3.10 o superior
+
+
+PASO 1 — Importar la base de datos
+----------------------------------
+Opcion A (phpMyAdmin):
+  1. Abre http://localhost/phpmyadmin
+  2. Crea (o selecciona) la base de datos "esma_telemetria"
+  3. Pestaña "Importar" -> elige el archivo  esma_telemetria.sql  -> Continuar
+     (el script crea las 12 tablas y carga usuarios, obras y las 71 maquinas)
+
+Opcion B (linea de comandos):
+  mysql -u root esma_telemetria < esma_telemetria.sql
+
+
+PASO 2 — Instalar dependencias de Python
+----------------------------------------
+  pip install -r requirements.txt
+
+
+PASO 3 — Generar datos de demostracion (telemetria + reportes 360)
+------------------------------------------------------------------
+  py poblar_datos.py
+
+  Esto crea 30 dias de telemetria para 6 maquinas y 180 reportes de
+  combustible con anomalias deliberadas para que veas el semaforo
+  (OK / Revisar / Alerta / Fraude Probable) funcionando.
+
+
+PASO 4 — Arrancar la plataforma
+-------------------------------
+  py app.py
+
+  Abre en el navegador:  http://localhost:5000
+
+
+PASO 5 (opcional) — Simulador de telemetria en vivo
+---------------------------------------------------
+  En OTRA terminal, con app.py corriendo:
+  py simulador.py
+
+  Envia lecturas cada 10s a /api/telemetria y veras el mapa y el
+  dashboard actualizarse en tiempo real (websockets).
+
+
+USUARIOS DE ACCESO
+------------------
+  admin@grupoesma.com       / admin123       (administrador)
+  pedro@grupoesma.com       / admin123       (administrador)
+  supervisor@grupoesma.com  / supervisor123  (supervisor)
+  reportes@grupoesma.com    / reportes123    (capturista)
+
+
+MODULOS (barra lateral, organizada como Procore)
+-------------------------------------------------
+  HERRAMIENTAS ESENCIALES
+    - Inicio ............ dashboard en tiempo real + KPIs + incidentes
+    - Reportes 360 ...... AUDITORIA DE COMBUSTIBLE (cargado vs telemetria)
+    - Documentos ........ contratos, reportes, manuales, facturas, fotos
+    - Mapa GPS .......... posicion de la flota (Leaflet)
+
+  ADMINISTRACION DE RECURSOS
+    - Equipos ........... las 71 maquinas (alta, edicion, detalle)
+    - Obras ............. proyectos y equipos asignados
+
+  ADMINISTRACION DE PROYECTOS
+    - Inspecciones ...... inspecciones de campo con folio y severidad
+    - Incidentes ........ seguimiento (ordeña, falla, etc.) con estados
+    - Registro diario ... bitacora de obra
+
+  REPORTES
+    - Exportar Excel .... estado, horas, utilizacion, combustible 360
+                          (con coloreado de semaforo) y reporte completo
+
+  SISTEMA
+    - Usuarios .......... gestion de usuarios y roles (solo admin)
+
+
+SEMAFORO DE AUDITORIA (Reportes 360)
+------------------------------------
+  Compara LITROS CARGADOS (ticket/reporte manual) contra
+  LITROS TELEMETRIA (consumo medido). Umbrales sobre la desviacion:
+     |%| <= 5   -> OK
+     |%| <= 12  -> Revisar
+     |%| <= 20  -> Alerta
+     |%| >  20  -> Fraude Probable
+
+  El supervisor puede marcar cada reporte como justificado y dejar
+  el dictamen en observaciones.
+
+
+NOTA SOBRE LA CONFIGURACION DE BASE DE DATOS
+--------------------------------------------
+  Si tu MySQL usa contraseña o un puerto distinto, editalo en
+  database.py (variable DB_CONFIG, al inicio del archivo).
+============================================================
